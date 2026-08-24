@@ -16,7 +16,7 @@ archives:
   - format: tar.gz
     files:
       - README.md
-      - examples/*
+      - examples/**
 
 changelog:
   sort: asc
