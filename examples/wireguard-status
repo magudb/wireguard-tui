@@ -1,13 +1,25 @@
 #!/bin/bash
-# Waybar custom module for WireGuard connection status with throughput
+# WireGuard connection status with throughput, for bar widgets.
+# Emits a single JSON object on stdout:
+#   {"text": "...", "tooltip": "...", "class": "...", "count": N}
+#   - text:    short label (icon [+ tunnel count])
+#   - tooltip: multi-line details (per-tunnel throughput, handshake age)
+#   - class:   "connected" | "warning" (stale handshake) | "disconnected"
+#   - count:   number of active tunnels
+#
+# Consumers:
+#   - Quickshell widget (Omarchy 4, default): examples/quickshell-wireguard/
+#   - Waybar custom module (Omarchy < 4): see WAYBAR CONFIG below
+#
 # Uses 'ip' (no root needed) to detect active WireGuard interfaces.
 # Throughput is read from /proc/net/dev and calculated between poll intervals.
 # Handshake staleness is checked via 'wg show' (needs NET_ADMIN or sudo).
 #
 # INSTALL
 # -------
-#   cp examples/waybar-wireguard ~/.local/bin/waybar-wireguard
-#   chmod +x ~/.local/bin/waybar-wireguard
+#   cp examples/wireguard-status ~/.local/bin/wireguard-status
+#   chmod +x ~/.local/bin/wireguard-status
+# (Previously shipped as waybar-wireguard; old copies keep working.)
 #
 # PERMISSIONS
 # -----------
@@ -19,7 +31,7 @@
 # Without either, throughput and interface status still work, but
 # stale-handshake warnings will not appear.
 #
-# WAYBAR CONFIG  (~/.config/waybar/config.jsonc)
+# WAYBAR CONFIG (Omarchy < 4)  (~/.config/waybar/config.jsonc)
 # -------------
 # 1. Add "custom/wireguard" to your modules-right array:
 #
@@ -32,7 +44,7 @@
 # 2. Add the module definition:
 #
 #   "custom/wireguard": {
-#       "exec": "waybar-wireguard",
+#       "exec": "wireguard-status",
 #       "return-type": "json",
 #       "interval": 5,
 #       "on-click": "wireguard-tui-launch",
@@ -76,14 +88,14 @@
 #
 # After any waybar config changes, restart with: omarchy-restart-waybar
 
-STATS_FILE="/tmp/waybar-wireguard-stats"
+STATS_FILE="${WIREGUARD_STATUS_STATS_FILE:-/tmp/wireguard-status-stats}"
 STALE_THRESHOLD=180  # seconds before a handshake is considered stale
 
 raw=$(ip -j link show type wireguard 2>/dev/null)
 interfaces=$(echo "$raw" | jq -c '[.[] | select(.ifname)]' 2>/dev/null)
 
 if [ -z "$interfaces" ] || [ "$interfaces" = "[]" ] || [ "$interfaces" = "null" ]; then
-    echo '{"text": "󰖂", "tooltip": "WireGuard: No active tunnels", "class": "disconnected"}'
+    echo '{"text": "󰖂", "tooltip": "WireGuard: No active tunnels", "class": "disconnected", "count": 0}'
     exit 0
 fi
 
@@ -211,7 +223,8 @@ while IFS= read -r iface; do
     fi
 done < <(echo "$interfaces" | jq -r '.[].ifname')
 
-# Use jq to emit valid JSON (handles escaping of \n in tooltip)
+# Use jq to emit valid JSON (handles escaping of \n in tooltip).
+# "count" is extra info for the Quickshell widget; Waybar ignores unknown keys.
 if [ "$count" -eq 1 ]; then
     text="󰖂"
 else
@@ -228,4 +241,5 @@ jq -cn \
     --arg text    "$text" \
     --arg tooltip "$tooltip" \
     --arg class   "$class" \
-    '{text: $text, tooltip: $tooltip, class: $class}'
+    --argjson count "$count" \
+    '{text: $text, tooltip: $tooltip, class: $class, count: $count}'

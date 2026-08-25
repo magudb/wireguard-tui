@@ -13,10 +13,48 @@ builds:
       - -s -w
 
 archives:
-  - format: tar.gz
+  - formats:
+      - tar.gz
     files:
       - README.md
-      - examples/*
+      - examples/**
+
+nfpms:
+  - id: deb
+    formats:
+      - deb
+    homepage: "https://github.com/magudb/wireguard-tui"
+    description: "Terminal UI for managing WireGuard VPN profiles"
+    maintainer: "Magnus Udbjorg <mlu@testaviva.dk>"
+    section: "utils"
+    priority: "optional"
+    dependencies:
+      - "wireguard-tools"
+    contents:
+      - src: "examples/**"
+        dst: "/usr/share/wireguard-tui"
+      - src: "README.md"
+        dst: "/usr/share/doc/wireguard-tui/README.md"
+
+  - id: rpm
+    formats:
+      - rpm
+    homepage: "https://github.com/magudb/wireguard-tui"
+    maintainer: "Magnus Udbjorg <mlu@testaviva.dk>"
+    description: |
+      wireguard-tui is a terminal application for creating and managing
+      WireGuard profiles. Run it from any terminal, e.g. via sudo
+      wireguard-tui.
+    license: "MIT"
+    dependencies:
+      - "wireguard-tools"
+    contents:
+      - src: "examples/**"
+        dst: "/usr/share/wireguard-tui"
+      - src: "README.md"
+        dst: "/usr/share/doc/wireguard-tui/README.md"
+    rpm:
+      summary: "Terminal UI for managing WireGuard VPN profiles"
 
 changelog:
   sort: asc

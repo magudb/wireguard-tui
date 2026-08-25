@@ -1,3 +1,4 @@
 .grepai/
 wireguard-tui
 docs/plans/
+dist/

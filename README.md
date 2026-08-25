@@ -35,7 +35,18 @@ sudo ./wireguard-tui
 
 ## Install
 
-Copy the binary somewhere on your PATH:
+Prebuilt packages are attached to every [release](https://github.com/magudb/wireguard-tui/releases):
+
+```bash
+# RPM (Fedora, Omarchy, RHEL, ...)
+sudo dnf install wireguard-tui_*_linux_amd64.rpm
+
+# Debian / Ubuntu
+sudo dpkg -i wireguard-tui_*_linux_amd64.deb
+```
+
+Or copy the binary (from a release archive or your own build) somewhere on
+your PATH:
 
 ```bash
 sudo cp wireguard-tui /usr/local/bin/
@@ -90,17 +101,107 @@ Teleport endpoints change when your network conditions change. To refresh:
 
 Tokens are stored in `/etc/wireguard/.teleport/`.
 
-## Waybar Integration
+## Bar widget
 
-A status script is included for showing WireGuard connection state in [Waybar](https://github.com/Alexays/Waybar). It uses `ip link show type wireguard` (no root needed) to detect active tunnels.
+A status script (`examples/wireguard-status`) and bar widgets are included for
+showing WireGuard connection state in the shell. The script uses
+`ip link show type wireguard` (no root needed) to detect active tunnels and
+emits one JSON object per poll:
+
+```json
+{"text": "󰖂 2", "tooltip": "WireGuard: vpn1\nvpn1  ↓ 1.2 Mbps  ↑ 340 Kbps\n  ✓ last handshake: 12s ago", "class": "connected", "count": 2}
+```
+
+- `class` is `connected`, `warning` (stale/no handshake), or `disconnected`
+- `count` is the number of active tunnels
+
+Two integrations ship with it:
+
+- **Quickshell** (Omarchy 4+) — the default, [below](#quickshell-integration-omarchy-4)
+- **Waybar** (Omarchy < 4) — [below](#waybar-integration-omarchy--4)
+
+### Launcher script (shared)
+
+If you want clicks to open the TUI as a floating terminal window, create
+`~/.local/bin/wireguard-tui-launch`:
+
+```bash
+#!/bin/bash
+# Launch wireguard-tui as a floating dialog with sudo for privilege escalation
+exec setsid uwsm-app -- xdg-terminal-exec --app-id=org.omarchy.wireguard-tui -e sudo wireguard-tui
+```
+
+This works with Hyprland window rules to float and center the terminal. Add to your Hyprland config:
+
+```
+windowrule = tag +floating-window, match:class org.omarchy.wireguard-tui
+```
+
+Without the launcher, the Quickshell widget falls back to
+`xdg-terminal-exec ... -e 'sudo wireguard-tui'`.
+
+## Quickshell Integration (Omarchy 4)
+
+Omarchy 4 drops Waybar in favor of a [Quickshell](https://github.com/quickshell-org/quickshell) shell. The widget runs as its own standalone Quickshell instance (like quickshell-tray) and sits in the top-right corner of the bar:
+
+- glyph + tunnel count, green when connected, dim when not, amber on stale handshake
+- hover expands a flyout tooltip with per-tunnel throughput and handshake age
+- click launches the TUI (via the launcher script above)
 
 ### Setup
 
-1. Copy the status script:
+1. Install the status script:
 
 ```bash
-cp examples/waybar-wireguard ~/.local/bin/waybar-wireguard
-chmod +x ~/.local/bin/waybar-wireguard
+cp examples/wireguard-status ~/.local/bin/wireguard-status
+chmod +x ~/.local/bin/wireguard-status
+```
+
+2. Install the widget files:
+
+```bash
+mkdir -p ~/.config/wireguard-tui
+cp examples/quickshell-wireguard/main.js examples/quickshell-wireguard/main.qml ~/.config/wireguard-tui/
+```
+
+3. (Optional, recommended) Install the launcher script, above.
+
+4. Run the widget as a systemd user service:
+
+```bash
+cp examples/quickshell-wireguard/wireguard-tui-widget.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now wireguard-tui-widget.service
+```
+
+Adjust `ExecStart` in the unit if your `quickshell` binary is not in `/usr/bin`.
+
+### Customizing
+
+- **Position** — `position: "top-right"` in `main.qml` (also `"top-left"`, `"bottom-right"`, ...)
+- **Glyph** — `ICON` in `main.js` (change to `"WG"` if emoji fonts are unavailable)
+- **Poll interval** — `POLL_INTERVAL` in `main.js` (seconds)
+- **Colors/sizes** — the `headerHeight`, `color:` values in `main.qml`
+
+### How it works
+
+`main.js` spawns one long-lived `sh` loop that runs `wireguard-status` every
+5 seconds and parses each JSON line; the result is published to QML as the
+`wg` object (`wg.text`, `wg.tooltip`, `wg.cls`, `wg.count`). Clicks call
+`launchTui()`, which prefers `wireguard-tui-launch` and falls back to
+`xdg-terminal-exec` + `sudo`.
+
+## Waybar Integration (Omarchy < 4)
+
+For Omarchy versions that still use [Waybar](https://github.com/Alexays/Waybar):
+
+### Setup
+
+1. Install the status script (same as above):
+
+```bash
+cp examples/wireguard-status ~/.local/bin/wireguard-status
+chmod +x ~/.local/bin/wireguard-status
 ```
 
 2. Add the module to your `~/.config/waybar/config.jsonc`:
@@ -115,7 +216,7 @@ chmod +x ~/.local/bin/waybar-wireguard
 
 // Module definition
 "custom/wireguard": {
-    "exec": "waybar-wireguard",
+    "exec": "wireguard-status",
     "return-type": "json",
     "interval": 5,
     "on-click": "wireguard-tui-launch",
@@ -140,25 +241,16 @@ chmod +x ~/.local/bin/waybar-wireguard
 #custom-wireguard.disconnected {
     color: #888;
 }
+
+#custom-wireguard.warning {
+    color: #ffb74d;
+}
 ```
 
-4. Restart Waybar to apply changes (`omarchy-restart-waybar` on Omarchy).
+4. Restart Waybar to apply changes (`omarchy-restart-waybar`).
 
-### Launcher script (optional)
-
-If you want the on-click to open the TUI as a floating terminal window, create `~/.local/bin/wireguard-tui-launch`:
-
-```bash
-#!/bin/bash
-# Launch wireguard-tui as a floating dialog with sudo for privilege escalation
-exec setsid uwsm-app -- xdg-terminal-exec --app-id=org.omarchy.wireguard-tui -e sudo wireguard-tui
-```
-
-This works with Hyprland window rules to float and center the terminal. Add to your Hyprland config:
-
-```
-windowrule = tag +floating-window, match:class org.omarchy.wireguard-tui
-```
+Note: the script was previously shipped as `waybar-wireguard`; existing
+installs keep working as-is.
 
 ## Project Structure
 
@@ -192,7 +284,12 @@ windowrule = tag +floating-window, match:class org.omarchy.wireguard-tui
 │       ├── confirm.go          Confirmation dialog
 │       └── teleportview.go     Amplifi Teleport setup/reconnect
 └── examples/
-    └── waybar-wireguard        Waybar status script
+    ├── wireguard-status        Shared bar status script (Quickshell + Waybar)
+    ├── wireguard-tui.sudoers   Passwordless-sudo rules for wg
+    └── quickshell-wireguard/   Quickshell widget (Omarchy 4)
+        ├── main.js             Polls wireguard-status, exposes state to QML
+        ├── main.qml            QsWindow: glyph + count, hover tooltip, click
+        └── wireguard-tui-widget.service  systemd user unit
 ```
 
 ## Dependencies

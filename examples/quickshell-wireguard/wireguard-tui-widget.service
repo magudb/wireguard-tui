@@ -1,0 +1,24 @@
+# Quickshell widget unit for the wireguard-tui status widget (Omarchy 4).
+#
+# Install:
+#   cp wireguard-tui-widget.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now wireguard-tui-widget.service
+#
+# Adjust ExecStart if your quickshell binary is not in /usr/bin
+# (e.g. ~/.local/bin/quickshell). The widget files must live in
+# ~/.config/wireguard-tui/ (main.js + main.qml), and the status script
+# must be on PATH (examples/wireguard-status -> ~/.local/bin/).
+
+[Unit]
+Description=WireGuard status widget (wireguard-tui, Quickshell)
+Wants=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/quickshell --javascript %h/.config/wireguard-tui/main.js %h/.config/wireguard-tui/main.qml
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
