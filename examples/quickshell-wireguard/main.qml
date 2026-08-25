@@ -34,7 +34,6 @@ QsWindow {
         property bool expanded: false
 
         Column {
-            id: col
             anchors.left: parent.left
             anchors.top: parent.top
             spacing: 4

@@ -45,3 +45,88 @@ jobs:
       - run: govulncheck ./...
       - run: go install github.com/securego/gosec/v2/cmd/gosec@latest
       - run: gosec -exclude=G104,G117,G204,G304 ./...
+
+  examples:
+    name: Lint examples (shell, JS, QML, systemd, sudoers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax-check shell script
+        run: bash -n examples/wireguard-status
+
+      - name: Shellcheck
+        run: shellcheck examples/wireguard-status
+
+      - name: Syntax-check widget JS
+        run: node --check examples/quickshell-wireguard/main.js
+
+      - name: Validate sudoers file
+        run: visudo -cf examples/wireguard-tui.sudoers
+
+      - name: Validate systemd unit
+        run: |
+          python3 - <<'EOF'
+          import configparser, sys
+
+          path = "examples/quickshell-wireguard/wireguard-tui-widget.service"
+          cp = configparser.ConfigParser(strict=False, delimiters=("=",),
+                                         comment_prefixes=("#", ";"),
+                                         allow_no_value=True,
+                                         interpolation=None)
+          with open(path) as f:
+              try:
+                  cp.read_file(f)
+              except configparser.Error as e:
+                  sys.exit(f"unit parse error: {e}")
+
+          for section in ("Unit", "Service", "Install"):
+              if section not in cp:
+                  sys.exit(f"missing [{section}] section in {path}")
+          if not cp["Service"].get("ExecStart", "").startswith("/usr/bin/quickshell"):
+              sys.exit("ExecStart must be an absolute quickshell path")
+          if cp["Install"].get("WantedBy") != "graphical-session.target":
+              sys.exit("Install/WantedBy must be graphical-session.target")
+          print("systemd unit OK")
+          EOF
+
+      - name: Install Qt6 QML tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y qml6-module-qtquick qt6-base-dev-tools
+
+      - name: Create stub org.quickshell module
+        run: |
+          mkdir -p /tmp/qsmods/org/quickshell
+          cat > /tmp/qsmods/org/quickshell/qmldir <<'EOF'
+          module org.quickshell
+          0.1
+          QsWindow QsWindow.qml
+          EOF
+          cat > /tmp/qsmods/org/quickshell/QsWindow.qml <<'EOF'
+          import QtQuick 2.15
+          Item {
+              default property alias data: content.data
+              property string name
+              property string layer
+              property var flags
+              property string position
+              property bool preventFocus
+              property bool preventMove
+              Item { id: content }
+          }
+          EOF
+
+      - name: qmllint widget QML
+        run: qmllint6 --import-path /tmp/qsmods examples/quickshell-wireguard/main.qml
+
+  package:
+    name: Package (goreleaser snapshot)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          dist: full
+          args: release --snapshot --clean --skip=publish
