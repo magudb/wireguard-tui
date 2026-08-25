@@ -35,7 +35,18 @@ sudo ./wireguard-tui
 
 ## Install
 
-Copy the binary somewhere on your PATH:
+Prebuilt packages are attached to every [release](https://github.com/magudb/wireguard-tui/releases):
+
+```bash
+# RPM (Fedora, Omarchy, RHEL, ...)
+sudo dnf install wireguard-tui_*_linux_amd64.rpm
+
+# Debian / Ubuntu
+sudo dpkg -i wireguard-tui_*_linux_amd64.deb
+```
+
+Or copy the binary (from a release archive or your own build) somewhere on
+your PATH:
 
 ```bash
 sudo cp wireguard-tui /usr/local/bin/
